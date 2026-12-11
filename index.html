@@ -16,7 +16,7 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
 iframe{border:0;width:100%;height:100%;display:block;background:#000}
 
-/* ===== LAYAR LOADING (menutupi layar putih saat aplikasi dimuat) ===== */
+/* ===== LAYAR LOADING ===== */
 #loader{
   position:fixed;inset:0;z-index:9000;background:#000;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -58,7 +58,6 @@ iframe{border:0;width:100%;height:100%;display:block;background:#000}
   background:rgba(22,163,74,.95);color:#fff;font:600 14px system-ui,sans-serif;
   box-shadow:0 4px 12px rgba(0,0,0,.35);cursor:pointer;
 }
-/* Tombol disembunyikan selama layar loading tampil */
 body.memuat #btnShare,body.memuat #btnNotif{visibility:hidden}
 </style>
 </head>
@@ -79,8 +78,12 @@ body.memuat #btnShare,body.memuat #btnNotif{visibility:hidden}
 <button id="btnShare" aria-label="Bagikan aplikasi" title="Bagikan">&#10150;</button>
 
 <script>
+// URL Web App Apps Script (tetap)
 const EXEC = 'https://script.google.com/macros/s/AKfycbwaiVAD6TzCjQARTn33Ov3Hpn9WZ3uTZ7sgMqR3s5PmhFKsqhytdF_pJ5H9_Y0rGg3k3A/exec';
-const ONESIGNAL_APP_ID = 'da226f6e-2b76-41b2-a8d5-f5baed018b26';
+
+// App ID OneSignal dari dashboard
+const ONESIGNAL_APP_ID = '1df21516-02a8-45af-8509-92571213771d'; 
+
 const SEEN_AFTER_MS = 12000;
 const DB_NAME = 'rt-badge-warga', STORE = 'kv', KEY_SEEN = 'seen';
 let latestIds = [], timer = null;
@@ -94,17 +97,14 @@ function siap() {
   loader.classList.add('hilang');
   document.body.classList.remove('memuat');
 }
-/* sinyal tepat dari aplikasi Apps Script (Dashboard.html mengirim 'rt-siap' setelah halaman tergambar) */
 window.addEventListener('message', function (e) {
   if (e.data === 'rt-siap') siap();
 });
-/* cadangan: event load iframe baru terpicu setelah isi aplikasi selesai dimuat */
 document.getElementById('app').addEventListener('load', function () { siap(); });
-setTimeout(siap, 2000);   // layar loading tampil maksimal 2 detik (bisa lebih cepat bila aplikasi sudah siap)
-
+setTimeout(siap, 2000);
 document.getElementById('app').src = EXEC;
 
-/* ---- penyimpanan "sudah dilihat" di IndexedDB (dipakai bersama service worker) ---- */
+/* ---- INDEXEDDB UNTUK BADGE ---- */
 function openDb() {
   return new Promise((res, rej) => {
     const r = indexedDB.open(DB_NAME, 1);
@@ -160,10 +160,10 @@ async function check() {
 
 /* TOMBOL BAGIKAN */
 document.getElementById('btnShare').addEventListener('click', async () => {
-    const data = {
+  const data = {
     title: 'Sistem RT 4/5',
     text: 'Buka aplikasi Sistem Informasi RT 4/RW 5',
-    url: 'https://application95-ops.github.io/rt45/' // Sesuaikan dengan URL GitHub Anda
+    url: 'https://application95-ops.github.io/report54rw5/' // GANTI URL KE REPO WARGA ANDA
   };
   if (navigator.share) {
     try { await navigator.share(data); } catch (e) {}
@@ -172,7 +172,7 @@ document.getElementById('btnShare').addEventListener('click', async () => {
   }
 });
 
-/* ---- ONESIGNAL: notifikasi push ---- */
+/* ---- ONESIGNAL ---- */
 const btnNotif = document.getElementById('btnNotif');
 let OS = null;
 
@@ -181,36 +181,25 @@ function subId() {
 }
 function refreshNotifBtn() {
   if (!OS) return;
-  /* dianggap terdaftar hanya kalau sudah punya id langganan dari OneSignal */
   btnNotif.style.display = subId() ? 'none' : 'block';
 }
 
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function (OneSignal) {
   OS = OneSignal;
-
-  /* 1) daftarkan service worker di /rt0207/ LEBIH DULU, supaya OneSignal memakainya */
-  try {
-    if ('serviceWorker' in navigator) {
-      await navigator.serviceWorker.register('OneSignalSDKWorker.js', { scope: '/rt45/' });
-      await navigator.serviceWorker.ready;
-    }
-  } catch (e) { console.log('Daftar service worker gagal:', e); }
-
-  /* 2) baru inisialisasi OneSignal */
+  
+  // Inisialisasi OneSignal murni (TANPA manual service worker)
   await OneSignal.init({
     appId: ONESIGNAL_APP_ID,
-    serviceWorkerParam: { scope: '/rt45/' },
-    serviceWorkerPath: 'rt45/OneSignalSDKWorker.js',
     notifyButton: { enable: false }
   });
 
-  /* izin sudah pernah diberikan di HP tetapi belum terdaftar di OneSignal */
   try {
     if (Notification.permission === 'granted' && !subId()) {
       await OneSignal.User.PushSubscription.optIn();
     }
   } catch (e) { console.log(e); }
+  
   try { OneSignal.User.PushSubscription.addEventListener('change', refreshNotifBtn); } catch (e) {}
   refreshNotifBtn();
   setTimeout(refreshNotifBtn, 3000);
@@ -229,13 +218,12 @@ btnNotif.addEventListener('click', async () => {
   setTimeout(refreshNotifBtn, 1500);
 });
 
-/* ---- Periodic Background Sync (badge saat app tertutup) ---- */
+/* ---- Periodic Sync untuk badge (tetap dipertahankan) ---- */
 async function setupPeriodic() {
   if (!('serviceWorker' in navigator)) return;
   try {
-    let reg = await navigator.serviceWorker.getRegistration('/rt45/');
-    if (!reg) reg = await navigator.serviceWorker.register('OneSignalSDKWorker.js', { scope: '/rt45/' });
-    await navigator.serviceWorker.ready;
+    // Cukup tunggu OneSignal mendaftarkan SW-nya
+    const reg = await navigator.serviceWorker.ready;
     if ('periodicSync' in reg) {
       let ok = true;
       try {
