@@ -137,7 +137,7 @@ async function setSeen(ids) {
 
 function paint(n) {
   if ('setAppBadge' in navigator) { n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge(); }
-  document.title = (n > 0 ? '(' + n + ') ' : '') + 'Sistem RT 2/7 WARGA';
+  document.title = (n > 0 ? '(' + n + ') ' : '') + 'Sistem RT 4/5 WARGA';
 }
 
 async function check() {
@@ -160,10 +160,10 @@ async function check() {
 
 /* TOMBOL BAGIKAN */
 document.getElementById('btnShare').addEventListener('click', async () => {
-  const data = {
-    title: 'Sistem RT 02/07',
-    text: 'Buka aplikasi Sistem Informasi RT 02/RW 07',
-    url: 'https://username.github.io/rt45/'
+    const data = {
+    title: 'Sistem RT 4/5',
+    text: 'Buka aplikasi Sistem Informasi RT 4/RW 5',
+    url: 'https://application95-ops.github.io/rt45/' // Sesuaikan dengan URL GitHub Anda
   };
   if (navigator.share) {
     try { await navigator.share(data); } catch (e) {}
