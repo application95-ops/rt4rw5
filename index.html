@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="shortcut icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Sistem RT 4/5 WARGA</title>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+iframe{border:0;width:100%;height:100%;display:block;background:#000}
+
+/* ===== LAYAR LOADING (menutupi layar putih saat aplikasi dimuat) ===== */
+#loader{
+  position:fixed;inset:0;z-index:9000;background:#000;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#e8eaee;
+  transition:opacity .2s ease,visibility .2s ease;
+}
+#loader.hilang{opacity:0;visibility:hidden}
+.ld-logo{position:relative;width:76px;height:76px;display:grid;place-items:center}
+.ld-logo img{width:46px;height:46px;border-radius:10px;animation:denyut 1.6s ease-in-out infinite}
+.ld-cincin{
+  position:absolute;inset:0;border-radius:50%;
+  border:4px solid rgba(255,255,255,.10);
+  border-top-color:#39d9a4;border-right-color:#5fa8ff;
+  animation:putar .9s linear infinite;
+}
+@keyframes putar{to{transform:rotate(360deg)}}
+@keyframes denyut{0%,100%{transform:scale(1)}50%{transform:scale(.9)}}
+.ld-judul{font-size:17px;font-weight:800;letter-spacing:.08em}
+.ld-sub{font-size:12.5px;color:#a3a6ad;margin-top:-10px}
+.ld-titik span{
+  display:inline-block;width:8px;height:8px;margin:0 3px;border-radius:50%;
+  background:#39d9a4;animation:lompat 1s ease-in-out infinite;
+}
+.ld-titik span:nth-child(2){animation-delay:.15s;background:#5fa8ff}
+.ld-titik span:nth-child(3){animation-delay:.3s;background:#ffd24f}
+@keyframes lompat{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-8px);opacity:1}}
+
+/* TOMBOL BAGIKAN */
+#btnShare{
+  position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  z-index:9999;width:46px;height:46px;border:none;border-radius:50%;
+  background:rgba(37,99,235,.92);color:#fff;font-size:20px;line-height:1;
+  box-shadow:0 4px 12px rgba(0,0,0,.35);cursor:pointer;
+}
+/* TOMBOL AKTIFKAN NOTIFIKASI */
+#btnNotif{
+  position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  z-index:9999;display:none;height:42px;padding:0 16px;border:none;border-radius:21px;
+  background:rgba(22,163,74,.95);color:#fff;font:600 14px system-ui,sans-serif;
+  box-shadow:0 4px 12px rgba(0,0,0,.35);cursor:pointer;
+}
+/* Tombol disembunyikan selama layar loading tampil */
+body.memuat #btnShare,body.memuat #btnNotif{visibility:hidden}
+</style>
+</head>
+<body class="memuat">
+<div id="loader" role="status" aria-label="Memuat aplikasi">
+  <div class="ld-logo">
+    <div class="ld-cincin"></div>
+    <img src="icons/icon-192.png" alt="">
+  </div>
+  <div class="ld-judul">RT 4 / RW 5</div>
+  <div class="ld-sub">Sistem Informasi Warga</div>
+  <div class="ld-titik"><span></span><span></span><span></span></div>
+</div>
+
+<iframe id="app" allow="web-share; autoplay; fullscreen"></iframe>
+
+<button id="btnNotif">&#128276; Aktifkan notifikasi</button>
+<button id="btnShare" aria-label="Bagikan aplikasi" title="Bagikan">&#10150;</button>
+
+<script>
+const EXEC = 'https://script.google.com/macros/s/AKfycbwaiVAD6TzCjQARTn33Ov3Hpn9WZ3uTZ7sgMqR3s5PmhFKsqhytdF_pJ5H9_Y0rGg3k3A/exec';
+const ONESIGNAL_APP_ID = 'da226f6e-2b76-41b2-a8d5-f5baed018b26';
+const SEEN_AFTER_MS = 12000;
+const DB_NAME = 'rt-badge-warga', STORE = 'kv', KEY_SEEN = 'seen';
+let latestIds = [], timer = null;
+
+/* ---- LAYAR LOADING ---- */
+const loader = document.getElementById('loader');
+let sudahSiap = false;
+function siap() {
+  if (sudahSiap) return;
+  sudahSiap = true;
+  loader.classList.add('hilang');
+  document.body.classList.remove('memuat');
+}
+/* sinyal tepat dari aplikasi Apps Script (Dashboard.html mengirim 'rt-siap' setelah halaman tergambar) */
+window.addEventListener('message', function (e) {
+  if (e.data === 'rt-siap') siap();
+});
+/* cadangan: event load iframe baru terpicu setelah isi aplikasi selesai dimuat */
+document.getElementById('app').addEventListener('load', function () { siap(); });
+setTimeout(siap, 2000);   // layar loading tampil maksimal 2 detik (bisa lebih cepat bila aplikasi sudah siap)
+
+document.getElementById('app').src = EXEC;
+
+/* ---- penyimpanan "sudah dilihat" di IndexedDB (dipakai bersama service worker) ---- */
+function openDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function getSeen() {
+  try {
+    const db = await openDb();
+    return await new Promise((res, rej) => {
+      const q = db.transaction(STORE, 'readonly').objectStore(STORE).get(KEY_SEEN);
+      q.onsuccess = () => res(q.result === undefined ? null : q.result);
+      q.onerror = () => rej(q.error);
+    });
+  } catch (e) { return null; }
+}
+async function setSeen(ids) {
+  try {
+    const db = await openDb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(ids, KEY_SEEN);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch (e) {}
+}
+
+function paint(n) {
+  if ('setAppBadge' in navigator) { n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge(); }
+  document.title = (n > 0 ? '(' + n + ') ' : '') + 'Sistem RT 2/7 WARGA';
+}
+
+async function check() {
+  try {
+    const r = await fetch(EXEC + '?action=badge&t=' + Date.now());
+    const d = await r.json();
+    latestIds = d.info.map(x => String(x.id));
+    let seen = await getSeen();
+    if (seen === null) { await setSeen(latestIds); seen = latestIds; }
+    const unseen = latestIds.filter(id => seen.indexOf(id) < 0).length;
+    paint(unseen);
+    if (unseen && !document.hidden && !timer) {
+      timer = setTimeout(async () => {
+        timer = null;
+        if (!document.hidden) { await setSeen(latestIds); paint(0); }
+      }, SEEN_AFTER_MS);
+    }
+  } catch (e) { console.error(e); }
+}
+
+/* TOMBOL BAGIKAN */
+document.getElementById('btnShare').addEventListener('click', async () => {
+  const data = {
+    title: 'Sistem RT 02/07',
+    text: 'Buka aplikasi Sistem Informasi RT 02/RW 07',
+    url: 'https://username.github.io/rt45/'
+  };
+  if (navigator.share) {
+    try { await navigator.share(data); } catch (e) {}
+  } else {
+    window.open('https://wa.me/?text=' + encodeURIComponent(data.text + ' ' + data.url));
+  }
+});
+
+/* ---- ONESIGNAL: notifikasi push ---- */
+const btnNotif = document.getElementById('btnNotif');
+let OS = null;
+
+function subId() {
+  try { return OS.User.PushSubscription.id || null; } catch (e) { return null; }
+}
+function refreshNotifBtn() {
+  if (!OS) return;
+  /* dianggap terdaftar hanya kalau sudah punya id langganan dari OneSignal */
+  btnNotif.style.display = subId() ? 'none' : 'block';
+}
+
+window.OneSignalDeferred = window.OneSignalDeferred || [];
+OneSignalDeferred.push(async function (OneSignal) {
+  OS = OneSignal;
+
+  /* 1) daftarkan service worker di /rt0207/ LEBIH DULU, supaya OneSignal memakainya */
+  try {
+    if ('serviceWorker' in navigator) {
+      await navigator.serviceWorker.register('OneSignalSDKWorker.js', { scope: '/rt45/' });
+      await navigator.serviceWorker.ready;
+    }
+  } catch (e) { console.log('Daftar service worker gagal:', e); }
+
+  /* 2) baru inisialisasi OneSignal */
+  await OneSignal.init({
+    appId: ONESIGNAL_APP_ID,
+    serviceWorkerParam: { scope: '/rt45/' },
+    serviceWorkerPath: 'rt45/OneSignalSDKWorker.js',
+    notifyButton: { enable: false }
+  });
+
+  /* izin sudah pernah diberikan di HP tetapi belum terdaftar di OneSignal */
+  try {
+    if (Notification.permission === 'granted' && !subId()) {
+      await OneSignal.User.PushSubscription.optIn();
+    }
+  } catch (e) { console.log(e); }
+  try { OneSignal.User.PushSubscription.addEventListener('change', refreshNotifBtn); } catch (e) {}
+  refreshNotifBtn();
+  setTimeout(refreshNotifBtn, 3000);
+});
+
+btnNotif.addEventListener('click', async () => {
+  if (!OS) { alert('Notifikasi belum siap. Coba lagi beberapa detik lagi.'); return; }
+  if ('Notification' in window && Notification.permission === 'denied') {
+    alert('Notifikasi diblokir. Buka pengaturan aplikasi atau situs di HP, lalu izinkan Notifikasi.');
+    return;
+  }
+  try {
+    await OS.Notifications.requestPermission();
+    if (Notification.permission === 'granted') await OS.User.PushSubscription.optIn();
+  } catch (e) { console.log(e); }
+  setTimeout(refreshNotifBtn, 1500);
+});
+
+/* ---- Periodic Background Sync (badge saat app tertutup) ---- */
+async function setupPeriodic() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    let reg = await navigator.serviceWorker.getRegistration('/rt45/');
+    if (!reg) reg = await navigator.serviceWorker.register('OneSignalSDKWorker.js', { scope: '/rt45/' });
+    await navigator.serviceWorker.ready;
+    if ('periodicSync' in reg) {
+      let ok = true;
+      try {
+        const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
+        ok = st.state === 'granted';
+      } catch (e) {}
+      if (ok) {
+        try { await reg.periodicSync.register('cek-info', { minInterval: 60 * 60 * 1000 }); } catch (e) { console.log(e); }
+      }
+    }
+  } catch (e) { console.error(e); }
+}
+
+setTimeout(setupPeriodic, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+check();
+setInterval(check, 60000);
+</script>
+</body>
+</html>
