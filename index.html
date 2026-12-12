@@ -210,11 +210,18 @@ window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function (OneSignal) {
   OS = OneSignal;
 
-  // Inisialisasi OneSignal murni (TANPA manual service worker)
-  await OneSignal.init({
-    appId: ONESIGNAL_APP_ID,
-    notifyButton: { enable: false }
-  });
+  // Service worker ada di folder /rt4rw5/
+  try {
+    await OneSignal.init({
+      appId: ONESIGNAL_APP_ID,
+      serviceWorkerPath: 'rt4rw5/OneSignalSDKWorker.js',
+      serviceWorkerParam: { scope: '/rt4rw5/' },
+      notifyButton: { enable: false }
+    });
+  } catch (e) {
+    alert('OneSignal gagal: ' + (e && e.message || e));   // sementara, untuk diagnosis
+    return;
+  }
 
   try {
     if (Notification.permission === 'granted' && !subId()) {
