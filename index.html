@@ -77,12 +77,34 @@ body.memuat #btnShare,body.memuat #btnNotif{visibility:hidden}
 <button id="btnNotif">&#128276; Aktifkan notifikasi</button>
 <button id="btnShare" aria-label="Bagikan aplikasi" title="Bagikan">&#10150;</button>
 
+<!-- ===== PAKSA TAMPILAN HP saat Android memakai mode desktop ===== -->
+<script>
+(function () {
+  function paskan() {
+    var b = document.body.style;
+    var hp = navigator.maxTouchPoints > 0 &&
+             Math.min(screen.width, screen.height) < 600;
+    var s = innerWidth / screen.width;
+    if (hp && s > 1.3) {   // halaman jauh lebih lebar dari layar HP
+      b.width = screen.width + 'px';
+      b.height = (innerHeight / s) + 'px';
+      b.transformOrigin = '0 0';
+      b.transform = 'scale(' + s + ')';
+    } else {
+      b.width = b.height = b.transform = b.transformOrigin = '';
+    }
+  }
+  addEventListener('resize', paskan);
+  paskan();
+})();
+</script>
+
 <script>
 // URL Web App Apps Script (tetap)
 const EXEC = 'https://script.google.com/macros/s/AKfycbwaiVAD6TzCjQARTn33Ov3Hpn9WZ3uTZ7sgMqR3s5PmhFKsqhytdF_pJ5H9_Y0rGg3k3A/exec';
 
 // App ID OneSignal dari dashboard
-const ONESIGNAL_APP_ID = '1df21516-02a8-45af-8509-92571213771d'; 
+const ONESIGNAL_APP_ID = '1df21516-02a8-45af-8509-92571213771d';
 
 const SEEN_AFTER_MS = 12000;
 const DB_NAME = 'rt-badge-warga', STORE = 'kv', KEY_SEEN = 'seen';
@@ -163,7 +185,7 @@ document.getElementById('btnShare').addEventListener('click', async () => {
   const data = {
     title: 'Sistem RT 4/5',
     text: 'Buka aplikasi Sistem Informasi RT 4/RW 5',
-    url: 'https://application95-ops.github.io/rt4rw5/' // MENGGUNAKAN /rt4/
+    url: 'https://application95-ops.github.io/rt4rw5/'
   };
   if (navigator.share) {
     try { await navigator.share(data); } catch (e) {}
@@ -187,7 +209,7 @@ function refreshNotifBtn() {
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function (OneSignal) {
   OS = OneSignal;
-  
+
   // Inisialisasi OneSignal murni (TANPA manual service worker)
   await OneSignal.init({
     appId: ONESIGNAL_APP_ID,
@@ -199,7 +221,7 @@ OneSignalDeferred.push(async function (OneSignal) {
       await OneSignal.User.PushSubscription.optIn();
     }
   } catch (e) { console.log(e); }
-  
+
   try { OneSignal.User.PushSubscription.addEventListener('change', refreshNotifBtn); } catch (e) {}
   refreshNotifBtn();
   setTimeout(refreshNotifBtn, 3000);
