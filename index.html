@@ -198,12 +198,18 @@ document.getElementById('btnShare').addEventListener('click', async () => {
 const btnNotif = document.getElementById('btnNotif');
 let OS = null;
 
-function subId() {
-  try { return OS.User.PushSubscription.id || null; } catch (e) { return null; }
+// PERBAIKAN: dianggap berlangganan hanya jika izin granted DAN optedIn true.
+// (Sebelumnya memakai PushSubscription.id, padahal id bisa sudah ada walau belum subscribed.)
+function sudahBerlangganan() {
+  try {
+    return ('Notification' in window) &&
+           Notification.permission === 'granted' &&
+           OS.User.PushSubscription.optedIn === true;
+  } catch (e) { return false; }
 }
 function refreshNotifBtn() {
   if (!OS) return;
-  btnNotif.style.display = subId() ? 'none' : 'block';
+  btnNotif.style.display = sudahBerlangganan() ? 'none' : 'block';
 }
 
 window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -224,15 +230,23 @@ OneSignalDeferred.push(async function (OneSignal) {
   }
 
   try {
-    if (Notification.permission === 'granted' && !subId()) {
+    if (Notification.permission === 'granted' && OneSignal.User.PushSubscription.optedIn !== true) {
       await OneSignal.User.PushSubscription.optIn();
     }
   } catch (e) { console.log(e); }
 
   try { OneSignal.User.PushSubscription.addEventListener('change', refreshNotifBtn); } catch (e) {}
+  try { OneSignal.Notifications.addEventListener('permissionChange', refreshNotifBtn); } catch (e) {}
   refreshNotifBtn();
   setTimeout(refreshNotifBtn, 3000);
 });
+
+// Jika SDK OneSignal gagal dimuat sama sekali (jaringan/CDN), tetap tampilkan tombol + pesan
+setTimeout(function () {
+  if (!OS) {
+    btnNotif.style.display = 'block';
+  }
+}, 8000);
 
 btnNotif.addEventListener('click', async () => {
   if (!OS) { alert('Notifikasi belum siap. Coba lagi beberapa detik lagi.'); return; }
